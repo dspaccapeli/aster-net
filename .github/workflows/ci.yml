@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout Aster toolchain
+        uses: actions/checkout@v4
+        with:
+          repository: dspaccapeli/aster
+          path: .aster-toolchain
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .aster-toolchain/go.mod
+
+      - name: Install clang (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+
+      - name: Build aster compiler
+        run: go -C .aster-toolchain build -o aster ./cmd/aster
+
+      - name: Run standalone tests (std/thread)
+        run: .aster-toolchain/aster test -v
+
+      - name: Run standalone tests (AddressSanitizer)
+        run: .aster-toolchain/aster test --sanitizer=address
+
+      - name: Fetch and run @aster/task integration tests
+        run: |
+          .aster-toolchain/aster fetch tests/with_task
+          .aster-toolchain/aster test tests/with_task -v
+          .aster-toolchain/aster test tests/with_task --sanitizer=address
