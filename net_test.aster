@@ -1,0 +1,126 @@
+import "std/core"
+import "std/io"
+import "std/test"
+import "std/thread"
+
+@test
+fn loopback_echo() {
+    let listener = listen("127.0.0.1", 0).unwrap()
+    let port = listener.port()
+    test.assert(port > 0, "expected ephemeral port")
+
+    let srv = thread.spawn([sink listener] || {
+        var conn = listener.accept().unwrap()
+        let msg = conn.read(64).unwrap()
+        let _ = conn.write(msg).unwrap()
+        return msg
+    })
+
+    var client = connect("127.0.0.1", port).unwrap()
+    let n = client.write("hello aster").unwrap()
+    test.eq(n, 11 as usize)
+    let reply = client.read(64).unwrap()
+    test.eq(reply, "hello aster")
+    test.eq(srv.join(), "hello aster")
+}
+
+@test
+fn connect_refused() {
+    let listener = listen("127.0.0.1", 0).unwrap()
+    let port = listener.port()
+    core.drop(sink listener)
+
+    match connect("127.0.0.1", port) {
+        Result.Ok(_) => test.fail("expected connection refused")
+        Result.Err(e) => {
+            test.assert(!e.is_timeout(), "refused connection should not be a timeout")
+            match e.op() {
+                Op.Connect => {}
+                _ => test.fail("expected Op.Connect")
+            }
+        }
+    }
+}
+
+@test
+fn accept_and_read_timeout() {
+    let listener = listen("127.0.0.1", 0).unwrap()
+    let port = listener.port()
+
+    match listener.accept_timeout(40) {
+        Result.Ok(_) => test.fail("expected accept timeout")
+        Result.Err(e) => {
+            test.assert(e.is_timeout(), "expected timeout error")
+            match e.op() {
+                Op.Accept => {}
+                _ => test.fail("expected Op.Accept")
+            }
+        }
+    }
+
+    let srv = thread.spawn([sink listener] || {
+        let conn = listener.accept().unwrap()
+        // Hold connection open without writing until client times out and closes.
+        var c = conn
+        let _ = c.read_timeout(16, 300)
+        return 0
+    })
+
+    var client = connect("127.0.0.1", port).unwrap()
+    match client.read_timeout(16, 40) {
+        Result.Ok(_) => test.fail("expected read timeout")
+        Result.Err(e) => {
+            test.assert(e.is_timeout(), "expected read timeout error")
+            match e.op() {
+                Op.Read => {}
+                _ => test.fail("expected Op.Read")
+            }
+        }
+    }
+    core.drop(sink client)
+    let _ = srv.join()
+}
+
+@test
+fn half_close_shutdown_write() {
+    let listener = listen("127.0.0.1", 0).unwrap()
+    let port = listener.port()
+
+    let srv = thread.spawn([sink listener] || {
+        var conn = listener.accept().unwrap()
+        let first = conn.read(64).unwrap()
+        let eof = conn.read(64).unwrap()
+        test.eq(first, "ping")
+        test.eq(eof, "")
+        let _ = conn.write("pong").unwrap()
+        return 0
+    })
+
+    var client = connect("127.0.0.1", port).unwrap()
+    let _ = client.write("ping").unwrap()
+    let _ = client.shutdown_write().unwrap()
+    let reply = client.read(64).unwrap()
+    test.eq(reply, "pong")
+    let _ = srv.join()
+}
+
+@test
+fn io_reader_writer_streaming() {
+    let listener = listen("127.0.0.1", 0).unwrap()
+    let port = listener.port()
+
+    let srv = thread.spawn([sink listener] || {
+        var conn = listener.accept().unwrap()
+        var b = core.Builder.new()
+        let copied = io.copy(inout conn, inout b).unwrap()
+        test.eq(copied, 9 as usize)
+        return b.into_str()
+    })
+
+    var client = connect("127.0.0.1", port).unwrap()
+    let payload = [115 as u8, 116, 114, 101, 97, 109, 105, 110, 103]
+    let written = io.write_all(inout client, payload).unwrap()
+    test.eq(written, 9 as usize)
+    let _ = client.shutdown_write().unwrap()
+    test.eq(srv.join(), "streaming")
+}

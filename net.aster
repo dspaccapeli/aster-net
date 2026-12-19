@@ -1,0 +1,278 @@
+// @aster/net: TCP connections (D12, option B part 2). A task waiting to accept, connect, read or write gives its worker
+// to other tasks; the runtime's poller wakes it when the socket is ready. A plain thread just waits.
+//
+//     let l = net.listen("127.0.0.1", 8080)?
+//     let c = l.accept()?
+//     task.spawn([sink c] || serve(sink c))
+//
+// Errors are values: every call returns a Result whose Error prints as, say, `connect: Connection refused`.
+
+import "std/core"
+import "std/io"
+import "std/mem"
+
+extern "C" fn aster_net_listen(host: str, port: u16) -> i32
+extern "C" fn aster_net_accept(fd: i32) -> i32
+extern "C" fn aster_net_accept_timeout(fd: i32, timeout_ms: i64) -> i32
+extern "C" fn aster_net_connect(host: str, port: u16) -> i32
+extern "C" fn aster_net_connect_timeout(host: str, port: u16, timeout_ms: i64) -> i32
+extern "C" fn aster_net_read(fd: i32, buf: rawptr, n: usize) -> i64
+extern "C" fn aster_net_read_ptr(fd: i32, buf: Ptr<u8>, n: usize) -> i64
+extern "C" fn aster_net_read_timeout(fd: i32, buf: rawptr, n: usize, timeout_ms: i64) -> i64
+extern "C" fn aster_net_write(fd: i32, s: str) -> i64
+extern "C" fn aster_net_write_timeout(fd: i32, s: str, timeout_ms: i64) -> i64
+extern "C" fn aster_net_shutdown(fd: i32, how: i32) -> i32
+extern "C" fn aster_net_is_timeout(code: i32) -> bool
+extern "C" fn aster_net_close(fd: i32)
+extern "C" fn aster_net_local_port(fd: i32) -> i32
+extern "C" fn aster_net_error_text(code: i32) -> str
+extern "C" fn aster_net_bytes(buf: rawptr, n: usize) -> str
+
+// The call that failed.
+@copy
+@derive(Eq, Debug)
+pub enum Op {
+    Listen,
+    Accept,
+    Connect,
+    Read,
+    Write,
+    Shutdown,
+}
+
+// What went wrong: the call, and the system's error code.
+@copy
+pub struct Error {
+    op: Op,
+    code: i32,
+}
+
+impl Error {
+    pub fn op(self) -> Op {
+        return self.op
+    }
+
+    // The system's error number (errno), or a resolver error above 200000.
+    pub fn code(self) -> i32 {
+        return self.code
+    }
+
+    // Whether the operation failed because its timeout expired.
+    pub fn is_timeout(self) -> bool {
+        unsafe { return aster_net_is_timeout(self.code) }
+    }
+}
+
+impl core.Display for Error {
+    fn write(self, inout b: core.Builder) {
+        match self.op {
+            Op.Listen => b.push("listen: ")
+            Op.Accept => b.push("accept: ")
+            Op.Connect => b.push("connect: ")
+            Op.Read => b.push("read: ")
+            Op.Write => b.push("write: ")
+            Op.Shutdown => b.push("shutdown: ")
+        }
+        unsafe { b.push(aster_net_error_text(self.code)) }
+    }
+}
+
+fn fail(op: Op, rc: i64) -> Error {
+    return Error { op: op, code: (0 - rc) as i32 }
+}
+
+// A socket waiting for connections. Dropping it closes it.
+pub struct Listener {
+    fd: i32,
+}
+
+impl Drop for Listener {
+    fn drop(inout self) {
+        unsafe { aster_net_close(self.fd) }
+    }
+}
+
+// Listens on host and port. Port 0 picks a free one (see Listener.port); host "" means every address.
+pub fn listen(host: str, port: u16) -> Result<Listener, Error> {
+    unsafe {
+        let fd = aster_net_listen(host, port)
+        if fd < 0 {
+            return Result.Err(fail(Op.Listen, fd as i64))
+        }
+        return Result.Ok(Listener { fd: fd })
+    }
+}
+
+impl Listener {
+    // Waits for the next connection.
+    pub fn accept(self) -> Result<Conn, Error> {
+        unsafe {
+            let fd = aster_net_accept(self.fd)
+            if fd < 0 {
+                return Result.Err(fail(Op.Accept, fd as i64))
+            }
+            return Result.Ok(Conn { fd: fd })
+        }
+    }
+
+    // Waits for the next connection, failing with a timeout error after ms milliseconds.
+    pub fn accept_timeout(self, ms: i64) -> Result<Conn, Error> {
+        unsafe {
+            let fd = aster_net_accept_timeout(self.fd, ms)
+            if fd < 0 {
+                return Result.Err(fail(Op.Accept, fd as i64))
+            }
+            return Result.Ok(Conn { fd: fd })
+        }
+    }
+
+    // The port it listens on.
+    pub fn port(self) -> u16 {
+        var r: i32 = 0
+        unsafe { r = aster_net_local_port(self.fd) }
+        if r < 0 {
+            panic("Listener.port: could not read local port")
+        }
+        return r as u16
+    }
+}
+
+// A TCP connection. One task at a time reads and writes it; it moves between tasks with `sink`. Dropping it closes it.
+pub struct Conn {
+    fd: i32,
+}
+
+impl Drop for Conn {
+    fn drop(inout self) {
+        unsafe { aster_net_close(self.fd) }
+    }
+}
+
+// Connects to host and port.
+pub fn connect(host: str, port: u16) -> Result<Conn, Error> {
+    unsafe {
+        let fd = aster_net_connect(host, port)
+        if fd < 0 {
+            return Result.Err(fail(Op.Connect, fd as i64))
+        }
+        return Result.Ok(Conn { fd: fd })
+    }
+}
+
+// Connects to host and port, failing with a timeout error after ms milliseconds.
+pub fn connect_timeout(host: str, port: u16, ms: i64) -> Result<Conn, Error> {
+    unsafe {
+        let fd = aster_net_connect_timeout(host, port, ms)
+        if fd < 0 {
+            return Result.Err(fail(Op.Connect, fd as i64))
+        }
+        return Result.Ok(Conn { fd: fd })
+    }
+}
+
+impl Conn {
+    // Reads what has arrived, up to max bytes, waiting for at least one. Returns "" once the peer has closed. The bytes
+    // are kept as they come, whether or not they are UTF-8.
+    pub fn read(inout self, max: usize) -> Result<str, Error> {
+        return self.read_timeout(max, -1)
+    }
+
+    // Reads up to max bytes, failing with a timeout error after ms milliseconds (negative ms means no timeout).
+    pub fn read_timeout(inout self, max: usize, ms: i64) -> Result<str, Error> {
+        if max == 0 {
+            return Result.Ok("")
+        }
+        unsafe {
+            let buf = mem.alloc(max)
+            let n = aster_net_read_timeout(self.fd, buf, max, ms)
+            if n < 0 {
+                mem.free(buf)
+                return Result.Err(fail(Op.Read, n))
+            }
+            let s = aster_net_bytes(buf, n as usize)
+            mem.free(buf)
+            return Result.Ok(s)
+        }
+    }
+
+    // Writes all of data, waiting for room as often as needed.
+    pub fn write(inout self, data: str) -> Result<usize, Error> {
+        return self.write_timeout(data, -1)
+    }
+
+    // Writes all of data, failing with a timeout error after ms milliseconds (negative ms means no timeout).
+    pub fn write_timeout(inout self, data: str, ms: i64) -> Result<usize, Error> {
+        unsafe {
+            let n = aster_net_write_timeout(self.fd, data, ms)
+            if n < 0 {
+                return Result.Err(fail(Op.Write, n))
+            }
+            return Result.Ok(n as usize)
+        }
+    }
+
+    // Disables further reads on the connection (SHUT_RD).
+    pub fn shutdown_read(inout self) -> Result<bool, Error> {
+        unsafe {
+            let rc = aster_net_shutdown(self.fd, 0)
+            if rc < 0 {
+                return Result.Err(fail(Op.Shutdown, rc as i64))
+            }
+            return Result.Ok(true)
+        }
+    }
+
+    // Disables further writes on the connection (SHUT_WR), sending TCP FIN while keeping reads open.
+    pub fn shutdown_write(inout self) -> Result<bool, Error> {
+        unsafe {
+            let rc = aster_net_shutdown(self.fd, 1)
+            if rc < 0 {
+                return Result.Err(fail(Op.Shutdown, rc as i64))
+            }
+            return Result.Ok(true)
+        }
+    }
+
+    // Disables both reads and writes on the connection (SHUT_RDWR).
+    pub fn shutdown(inout self) -> Result<bool, Error> {
+        unsafe {
+            let rc = aster_net_shutdown(self.fd, 2)
+            if rc < 0 {
+                return Result.Err(fail(Op.Shutdown, rc as i64))
+            }
+            return Result.Ok(true)
+        }
+    }
+}
+
+impl io.Reader for Conn {
+    fn read_buf(inout self, inout buf: Slice<u8>) -> Result<usize, io.Error> {
+        if buf.len() == 0 {
+            return Result.Ok(0)
+        }
+        unsafe {
+            let n = aster_net_read_ptr(self.fd, buf.as_ptr(), buf.len())
+            if n < 0 {
+                let code = (0 - n) as i32
+                return Result.Err(io.Error.new(code, aster_net_error_text(code)))
+            }
+            return Result.Ok(n as usize)
+        }
+    }
+}
+
+impl io.Writer for Conn {
+    fn write_buf(inout self, buf: Slice<u8>) -> Result<usize, io.Error> {
+        if buf.len() == 0 {
+            return Result.Ok(0)
+        }
+        unsafe {
+            let n = aster_net_write(self.fd, buf.as_ptr().as_str(buf.len()))
+            if n < 0 {
+                let code = (0 - n) as i32
+                return Result.Err(io.Error.new(code, aster_net_error_text(code)))
+            }
+            return Result.Ok(n as usize)
+        }
+    }
+}
