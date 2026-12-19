@@ -11,6 +11,10 @@
 
 #include "runtime.h"
 
+#if !defined(ASTER_RUNTIME_ABI) || ASTER_RUNTIME_ABI != 1
+#error "@aster/net requires ASTER_RUNTIME_ABI == 1"
+#endif
+
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>

@@ -1,0 +1,66 @@
+import "@aster/net"
+import "@aster/task"
+import "std/core"
+import "std/sync"
+import "std/test"
+import "std/vec"
+
+@test
+fn hundred_concurrent_task_clients_loopback() {
+    let listener = net.listen("127.0.0.1", 0).unwrap()
+    let port = listener.port()
+    let total = 100 as i64
+
+    let server = task.spawn([sink listener, total] || {
+        var i = 0 as i64
+        var handlers = vec.Vec<task.Task<i32>>.new()
+        while i < total {
+            let conn = listener.accept().unwrap()
+            handlers.push(task.spawn([sink conn] || {
+                var c = conn
+                let msg = c.read(64).unwrap()
+                let _ = c.write(msg).unwrap()
+                return 0
+            }))
+            i += 1
+        }
+        while handlers.len() > 0 {
+            let h = handlers.pop().unwrap()
+            let _ = h.join()
+        }
+        return 0
+    })
+
+    let rx = sync.Receiver<i64>.new(32)
+    var i = 0 as i64
+    while i < total {
+        let tx = rx.sender()
+        let t = task.spawn([sink tx, port] || {
+            var c = net.connect("127.0.0.1", port).unwrap()
+            let _ = c.write("ping").unwrap()
+            let reply = c.read(64).unwrap()
+            test.eq(reply, "ping")
+            let _ = tx.send(1)
+            return 0
+        })
+        core.drop(sink t)
+        i += 1
+    }
+
+    var count = 0 as i64
+    rx.each(|n| { count += n })
+    let _ = server.join()
+    test.eq(count, total)
+}
+
+@test
+fn task_socket_timeout_parks_cleanly() {
+    let listener = net.listen("127.0.0.1", 0).unwrap()
+    let t = task.spawn([sink listener] || {
+        match listener.accept_timeout(40) {
+            Result.Ok(_) => return false
+            Result.Err(e) => return e.is_timeout()
+        }
+    })
+    test.assert(t.join(), "expected task accept_timeout to return timeout error")
+}
