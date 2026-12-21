@@ -28,7 +28,7 @@ fn loopback_echo() {
 fn connect_refused() {
     let listener = listen("127.0.0.1", 0).unwrap()
     let port = listener.port()
-    core.drop(sink listener)
+    core.drop(listener)
 
     match connect("127.0.0.1", port) {
         Result.Ok(_) => test.fail("expected connection refused")
@@ -77,7 +77,7 @@ fn accept_and_read_timeout() {
             }
         }
     }
-    core.drop(sink client)
+    core.drop(client)
     let _ = srv.join()
 }
 
