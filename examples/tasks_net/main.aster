@@ -31,7 +31,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
         for i in 0..3 {
             match listener.accept() {
                 Result.Ok(conn) => {
-                    handlers.push(task.spawn([sink conn] || serve_one(sink conn)))
+                    handlers.push(task.spawn([sink conn] || serve_one(conn)))
                 }
                 Result.Err(e) => { return 1 }
             }
@@ -63,7 +63,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
                     let _ = c.write(msg)
                     match c.read(64) {
                         Result.Ok(reply) => {
-                            let _ = tx.send(sink reply)
+                            let _ = tx.send(reply)
                             return 0
                         }
                         Result.Err(e) => { return 1 }
@@ -83,7 +83,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
                 if counts.contains(word) {
                     counts[word] += 1
                 } else {
-                    counts.insert(sink word, 1)
+                    counts.insert(word, 1)
                 }
                 received += 1
             })
@@ -112,7 +112,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
 
 fn main() -> i32 {
     match net.listen("127.0.0.1", 0) {
-        Result.Ok(l) => { return run_demo(sink l) }
+        Result.Ok(l) => { return run_demo(l) }
         Result.Err(e) => {
             io.eprintln(e)
             return 1

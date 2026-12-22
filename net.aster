@@ -3,7 +3,7 @@
 //
 //     let l = net.listen("127.0.0.1", 8080)?
 //     let c = l.accept()?
-//     task.spawn([sink c] || serve(sink c))
+//     task.spawn([sink c] || serve(c))
 //
 // Errors are values: every call returns a Result whose Error prints as, say, `connect: Connection refused`.
 
@@ -137,7 +137,7 @@ impl Listener {
     }
 }
 
-// A TCP connection. One task at a time reads and writes it; it moves between tasks with `sink`. Dropping it closes it.
+// A TCP connection. One task at a time reads and writes it; it moves between tasks with a `sink` capture. Dropping it closes it.
 pub struct Conn {
     fd: i32,
 }
