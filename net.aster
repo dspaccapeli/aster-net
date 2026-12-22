@@ -16,9 +16,9 @@ extern "C" fn aster_net_accept(fd: i32) -> i32
 extern "C" fn aster_net_accept_timeout(fd: i32, timeout_ms: i64) -> i32
 extern "C" fn aster_net_connect(host: str, port: u16) -> i32
 extern "C" fn aster_net_connect_timeout(host: str, port: u16, timeout_ms: i64) -> i32
-extern "C" fn aster_net_read(fd: i32, buf: rawptr, n: usize) -> i64
+extern "C" fn aster_net_read(fd: i32, buf: Ptr<unit>, n: usize) -> i64
 extern "C" fn aster_net_read_ptr(fd: i32, buf: Ptr<u8>, n: usize) -> i64
-extern "C" fn aster_net_read_timeout(fd: i32, buf: rawptr, n: usize, timeout_ms: i64) -> i64
+extern "C" fn aster_net_read_timeout(fd: i32, buf: Ptr<unit>, n: usize, timeout_ms: i64) -> i64
 extern "C" fn aster_net_write(fd: i32, s: str) -> i64
 extern "C" fn aster_net_write_timeout(fd: i32, s: str, timeout_ms: i64) -> i64
 extern "C" fn aster_net_shutdown(fd: i32, how: i32) -> i32
@@ -26,7 +26,7 @@ extern "C" fn aster_net_is_timeout(code: i32) -> bool
 extern "C" fn aster_net_close(fd: i32)
 extern "C" fn aster_net_local_port(fd: i32) -> i32
 extern "C" fn aster_net_error_text(code: i32) -> str
-extern "C" fn aster_net_bytes(buf: rawptr, n: usize) -> str
+extern "C" fn aster_net_bytes(buf: Ptr<unit>, n: usize) -> str
 
 // The call that failed.
 @copy
