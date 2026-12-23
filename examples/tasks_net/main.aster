@@ -78,8 +78,8 @@ fn run_demo(sink listener: net.Listener) -> i32 {
     var received: i32 = 0
     while received < 3 {
         var timed_out = false
-        let ok = sync.select(inout [rx, counts, received, timed_out] |s| {
-            s.recv(rx, inout [counts, received] |word| {
+        let ok = sync.select([rx, counts, received, timed_out] |s| {
+            s.recv(rx, [counts, received] |word| {
                 if counts.contains(word) {
                     counts[word] += 1
                 } else {
@@ -87,7 +87,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
                 }
                 received += 1
             })
-            s.timeout(5000, inout [timed_out] || { timed_out = true })
+            s.timeout(5000, [timed_out] || { timed_out = true })
         })
         if !ok || timed_out {
             return 2
