@@ -3,4 +3,4 @@ allow_unsafe = ["@aster/net", "@aster/task"]
 
 [deps]
 "@aster/net"  = { path = "../.." }
-"@aster/task" = { git = "https://github.com/dspaccapeli/aster-task.git", rev = "886f92aab3339c3f88459df37f746debf890b0a7" }
+"@aster/task" = { git = "https://github.com/dspaccapeli/aster-task.git", tag = "v0.0.3" }
