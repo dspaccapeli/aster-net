@@ -31,7 +31,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
         for i in 0..3 {
             match listener.accept() {
                 Result.Ok(conn) => {
-                    handlers.push(task.spawn([sink conn] || serve_one(sink conn)))
+                    handlers.push(task.spawn([sink conn] || serve_one(conn)))
                 }
                 Result.Err(e) => { return 1 }
             }
@@ -56,14 +56,14 @@ fn run_demo(sink listener: net.Listener) -> i32 {
     for w in words {
         let tx = rx.sender()
         let msg = w
-        clients.push(task.spawn([sink tx, msg, port] || {
+        clients.push(task.spawn([sink tx, sink msg, sink port] || {
             match net.connect("127.0.0.1", port) {
                 Result.Ok(conn) => {
                     var c = conn
                     let _ = c.write(msg)
                     match c.read(64) {
                         Result.Ok(reply) => {
-                            let _ = tx.send(sink reply)
+                            let _ = tx.send(reply)
                             return 0
                         }
                         Result.Err(e) => { return 1 }
@@ -78,16 +78,16 @@ fn run_demo(sink listener: net.Listener) -> i32 {
     var received: i32 = 0
     while received < 3 {
         var timed_out = false
-        let ok = sync.select(|s| {
-            s.recv(rx, |word| {
+        let ok = sync.select([rx, counts, received, timed_out] |s| {
+            s.recv(rx, [counts, received] |word| {
                 if counts.contains(word) {
                     counts[word] += 1
                 } else {
-                    counts.insert(sink word, 1)
+                    counts.insert(word, 1)
                 }
                 received += 1
             })
-            s.timeout(5000, || { timed_out = true })
+            s.timeout(5000, [timed_out] || { timed_out = true })
         })
         if !ok || timed_out {
             return 2
@@ -112,7 +112,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
 
 fn main() -> i32 {
     match net.listen("127.0.0.1", 0) {
-        Result.Ok(l) => { return run_demo(sink l) }
+        Result.Ok(l) => { return run_demo(l) }
         Result.Err(e) => {
             io.eprintln(e)
             return 1

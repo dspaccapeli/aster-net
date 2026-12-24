@@ -11,7 +11,7 @@ fn hundred_concurrent_task_clients_loopback() {
     let port = listener.port()
     let total = 100 as i64
 
-    let server = task.spawn([sink listener, total] || {
+    let server = task.spawn([sink listener, sink total] || {
         var i = 0 as i64
         var handlers = vec.Vec<task.Task<i32>>.new()
         while i < total {
@@ -35,7 +35,7 @@ fn hundred_concurrent_task_clients_loopback() {
     var i = 0 as i64
     while i < total {
         let tx = rx.sender()
-        let t = task.spawn([sink tx, port] || {
+        let t = task.spawn([sink tx, sink port] || {
             var c = net.connect("127.0.0.1", port).unwrap()
             let _ = c.write("ping").unwrap()
             let reply = c.read(64).unwrap()
@@ -43,12 +43,12 @@ fn hundred_concurrent_task_clients_loopback() {
             let _ = tx.send(1)
             return 0
         })
-        core.drop(sink t)
+        core.drop(t)
         i += 1
     }
 
     var count = 0 as i64
-    rx.each(|n| { count += n })
+    rx.each([count] |n| { count += n })
     let _ = server.join()
     test.eq(count, total)
 }

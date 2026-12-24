@@ -26,8 +26,10 @@ name = "my-app"
 allow_unsafe = ["@aster/net"]
 
 [deps]
-"@aster/net" = { git = "https://github.com/dspaccapeli/aster-net.git", tag = "v0.0.1" }
+"@aster/net" = { git = "https://github.com/dspaccapeli/aster-net.git", tag = "v0.0.2" }
 ```
+
+This version needs Aster v0.0.8 or later.
 
 Fetch and pin its SHA-256 in `aster.lock`:
 
@@ -88,6 +90,18 @@ aster test --sanitizer=address
 aster fetch tests/with_task
 aster test tests/with_task
 aster test tests/with_task --sanitizer=address
+```
+
+## Benchmark
+
+`echo` opens 500 TCP connections over loopback at once, with 200 echo round trips each. The versions in Aster, Go and Rust
+all print `100000`:
+
+```sh
+aster fetch bench
+aster build --release bench/kernels/echo -o /tmp/echo-aster && time /tmp/echo-aster
+go build -o /tmp/echo-go bench/kernels/echo/main.go && time /tmp/echo-go
+rustc -O bench/kernels/echo/main.rs -o /tmp/echo-rs && time /tmp/echo-rs
 ```
 
 ## License
