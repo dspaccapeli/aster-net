@@ -1,0 +1,101 @@
+// 500 TCP connections over loopback at once, each 200 echo round trips of 64 bytes: client and server tasks on @aster/net.
+import "std/core"
+import "std/io"
+import "@aster/net"
+import "std/sync"
+import "@aster/task"
+
+fn read_n(inout c: net.Conn, n: usize) -> Result<str, net.Error> {
+    var b = core.Builder.new()
+    while b.len() < n {
+        let part = c.read(n - b.len())?
+        if part.len() == 0 {
+            break
+        }
+        b.push(part)
+    }
+    return Result.Ok(b.to_str())
+}
+
+fn echo(sink conn: net.Conn) -> Result<i32, net.Error> {
+    var c = conn
+    while true {
+        let data = c.read(4096)?
+        if data.len() == 0 {
+            return Result.Ok(0)
+        }
+        c.write(data)?
+    }
+    return Result.Ok(0)
+}
+
+fn serve(sink l: net.Listener, n: i32) -> Result<i32, net.Error> {
+    for i in 0..n {
+        let c = l.accept()?
+        task.spawn([sink c] || {
+            match echo(c) {
+                Result.Ok(v) => return v
+                Result.Err(e) => return 1
+            }
+        })
+    }
+    return Result.Ok(0)
+}
+
+fn client(port: u16, rounds: i32) -> Result<i32, net.Error> {
+    var c = net.connect("127.0.0.1", port)?
+    let msg = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    var ok = 0
+    for r in 0..rounds {
+        c.write(msg)?
+        let back = read_n(inout c, msg.len())?
+        if back == msg {
+            ok += 1
+        }
+    }
+    return Result.Ok(ok)
+}
+
+fn main() -> i32 {
+    match net.listen("127.0.0.1", 0) {
+        Result.Ok(l) => return bench(l)
+        Result.Err(e) => {
+            io.println(e)
+            return 1
+        }
+    }
+}
+
+fn bench(sink l: net.Listener) -> i32 {
+    let conns = 500
+    let port = l.port()
+    task.spawn([sink l, sink conns] || {
+        match serve(l, conns) {
+            Result.Ok(v) => return v
+            Result.Err(e) => return 1
+        }
+    })
+    let oks = sync.Receiver<i32>.new(1000)
+    for i in 0..conns {
+        let tx = oks.sender()
+        task.spawn([sink tx, sink port] || {
+            match client(port, 200) {
+                Result.Ok(n) => tx.send(n)
+                Result.Err(e) => {
+                    io.println(e)
+                    tx.send(0)
+                }
+            }
+            return 0
+        })
+    }
+    var ok = 0
+    for i in 0..conns {
+        match oks.recv() {
+            Option.Some(n) => ok += n
+            Option.None => {}
+        }
+    }
+    io.println(ok)
+    return 0
+}

@@ -92,6 +92,18 @@ aster test tests/with_task
 aster test tests/with_task --sanitizer=address
 ```
 
+## Benchmark
+
+`echo` opens 500 TCP connections over loopback at once, with 200 echo round trips each. The versions in Aster, Go and Rust
+all print `100000`:
+
+```sh
+aster fetch bench
+aster build --release bench/kernels/echo -o /tmp/echo-aster && time /tmp/echo-aster
+go build -o /tmp/echo-go bench/kernels/echo/main.go && time /tmp/echo-go
+rustc -O bench/kernels/echo/main.rs -o /tmp/echo-rs && time /tmp/echo-rs
+```
+
 ## License
 
 Dual-licensed under either of Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)) or MIT License ([LICENSE-MIT](LICENSE-MIT)), at your option.
