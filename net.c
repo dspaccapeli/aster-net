@@ -11,8 +11,8 @@
 
 #include "runtime.h"
 
-#if !defined(ASTER_RUNTIME_ABI) || ASTER_RUNTIME_ABI != 1
-#error "@aster/net requires ASTER_RUNTIME_ABI == 1"
+#if !defined(ASTER_RUNTIME_ABI) || ASTER_RUNTIME_ABI != 2
+#error "@aster/net requires ASTER_RUNTIME_ABI == 2 (Aster v0.0.8)"
 #endif
 
 #include <errno.h>
@@ -313,17 +313,19 @@ static int resolve(AsterStr host, uint16_t port, bool passive, struct addrinfo**
     char host_stack[256];
     char* host_heap = NULL;
     const char* node = NULL;
-    if (host.len > 0) {
-        if (memchr(host.ptr, '\0', host.len) != NULL) {
+    size_t host_len = aster_str_len(&host);
+    if (host_len > 0) {
+        const char* text = aster_str_ptr(&host);
+        if (memchr(text, '\0', host_len) != NULL) {
             return -EINVAL;
         }
         char* buf = host_stack;
-        if (host.len >= sizeof host_stack) {
-            host_heap = (char*)aster_alloc(host.len + 1);
+        if (host_len >= sizeof host_stack) {
+            host_heap = (char*)aster_alloc(host_len + 1);
             buf = host_heap;
         }
-        memcpy(buf, host.ptr, host.len);
-        buf[host.len] = '\0';
+        memcpy(buf, text, host_len);
+        buf[host_len] = '\0';
         node = buf;
     }
     int rc = getaddrinfo(node, service, &hints, res);
@@ -495,13 +497,15 @@ int64_t aster_net_read(int32_t fd, void* buf, size_t n) {
 /* All of s, waiting for room as often as needed. */
 int64_t aster_net_write_timeout(int32_t fd, AsterStr s, int64_t timeout_ms) {
     int64_t deadline = deadline_from_ms(timeout_ms);
+    const char* bytes = aster_str_ptr(&s);
+    size_t len = aster_str_len(&s);
     size_t done = 0;
-    while (done < s.len) {
+    while (done < len) {
         uint32_t seen = events_seen(fd, true);
 #ifdef MSG_NOSIGNAL
-        ssize_t r = send(fd, s.ptr + done, s.len - done, MSG_NOSIGNAL);
+        ssize_t r = send(fd, bytes + done, len - done, MSG_NOSIGNAL);
 #else
-        ssize_t r = send(fd, s.ptr + done, s.len - done, 0);
+        ssize_t r = send(fd, bytes + done, len - done, 0);
 #endif
         if (r > 0) {
             done += (size_t)r;

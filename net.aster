@@ -30,7 +30,6 @@ extern "C" fn aster_net_bytes(buf: Ptr<unit>, n: usize) -> str
 
 // The call that failed.
 @copy
-@derive(Eq, Debug)
 pub enum Op {
     Listen,
     Accept,

@@ -26,8 +26,10 @@ name = "my-app"
 allow_unsafe = ["@aster/net"]
 
 [deps]
-"@aster/net" = { git = "https://github.com/dspaccapeli/aster-net.git", tag = "v0.0.1" }
+"@aster/net" = { git = "https://github.com/dspaccapeli/aster-net.git", tag = "v0.0.2" }
 ```
+
+This version needs Aster v0.0.8 or later.
 
 Fetch and pin its SHA-256 in `aster.lock`:
 
