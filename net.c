@@ -12,7 +12,7 @@
 #include "runtime.h"
 
 #if !defined(ASTER_RUNTIME_ABI) || ASTER_RUNTIME_ABI != 2
-#error "@aster/net requires ASTER_RUNTIME_ABI == 2 (Aster v0.0.8)"
+#error "@aster/net requires ASTER_RUNTIME_ABI == 2 (Aster v0.0.9)"
 #endif
 
 #include <errno.h>

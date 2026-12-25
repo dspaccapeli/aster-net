@@ -33,7 +33,7 @@ fn serve(sink l: net.Listener, n: i32) -> Result<i32, net.Error> {
     for i in 0..n {
         let c = l.accept()?
         task.spawn([sink c] || {
-            match echo(c) {
+            match echo(sink c) {
                 Result.Ok(v) => return v
                 Result.Err(e) => return 1
             }
@@ -58,7 +58,7 @@ fn client(port: u16, rounds: i32) -> Result<i32, net.Error> {
 
 fn main() -> i32 {
     match net.listen("127.0.0.1", 0) {
-        Result.Ok(l) => return bench(l)
+        Result.Ok(l) => return bench(sink l)
         Result.Err(e) => {
             io.println(e)
             return 1
@@ -70,7 +70,7 @@ fn bench(sink l: net.Listener) -> i32 {
     let conns = 500
     let port = l.port()
     task.spawn([sink l, sink conns] || {
-        match serve(l, conns) {
+        match serve(sink l, conns) {
             Result.Ok(v) => return v
             Result.Err(e) => return 1
         }

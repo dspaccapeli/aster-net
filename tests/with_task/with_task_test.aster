@@ -43,7 +43,7 @@ fn hundred_concurrent_task_clients_loopback() {
             let _ = tx.send(1)
             return 0
         })
-        core.drop(t)
+        core.drop(sink t)
         i += 1
     }
 
