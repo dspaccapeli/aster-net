@@ -2,5 +2,5 @@
 
 [pkg."@aster/task"]
 source = "git+https://github.com/dspaccapeli/aster-task.git#v0.0.4"
-rev = "1bd8eaefec7294ea3def003616266f3026c32f79"
-sha256 = "60ca45da4b58e919fd383000fba3692fcb304eb6206ffd5a524e548ffceaf216"
+rev = "4a0128160ca050b4fe59bbc375547849ec9f7e3a"
+sha256 = "84996c64baacbe11252eedea6f3cb634dd345971c9e12ab8d6799a4a453b27f3"
