@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  # Linux alone, since GitHub does not always have a macOS runner free.
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+    with:
+      os: '["ubuntu-latest"]'
+
+  # `aster fetch` reads the source from the tag, so there is nothing to build.
+  publish:
+    name: Publish
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches the version in the README
+        run: |
+          want=$(sed -n 's/^"@aster\/net" *= .*tag = "\(v[^"]*\)".*/\1/p' README.md)
+          if [ "$TAG" != "$want" ]; then
+            echo "::error::tag $TAG differs from version \"$want\" in README.md"
+            exit 1
+          fi
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG is already published"
+          else
+            gh release create "$TAG" --verify-tag --title "@aster/net $TAG" --generate-notes
+          fi
