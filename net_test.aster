@@ -28,7 +28,7 @@ fn loopback_echo() {
 fn connect_refused() {
     let listener = listen("127.0.0.1", 0).unwrap()
     let port = listener.port()
-    core.drop(listener)
+    core.drop(sink listener)
 
     match connect("127.0.0.1", port) {
         Result.Ok(_) => test.fail("expected connection refused")
@@ -77,7 +77,7 @@ fn accept_and_read_timeout() {
             }
         }
     }
-    core.drop(client)
+    core.drop(sink client)
     let _ = srv.join()
 }
 
@@ -118,8 +118,7 @@ fn io_reader_writer_streaming() {
     })
 
     var client = connect("127.0.0.1", port).unwrap()
-    let payload = [115 as u8, 116, 114, 101, 97, 109, 105, 110, 103]
-    let written = io.write_all(inout client, payload).unwrap()
+    let written = io.write_all(inout client, [115 as u8, 116, 114, 101, 97, 109, 105, 110, 103]).unwrap()
     test.eq(written, 9 as usize)
     let _ = client.shutdown_write().unwrap()
     test.eq(srv.join(), "streaming")

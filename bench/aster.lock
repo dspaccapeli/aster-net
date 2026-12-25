@@ -1,6 +1,6 @@
 # Managed by `aster fetch`. Do not edit by hand.
 
 [pkg."@aster/task"]
-source = "git+https://github.com/dspaccapeli/aster-task.git#v0.0.3"
-rev = "6cf9a0cbd345e38a427ad18ec3bb007cd83026fb"
-sha256 = "d7c97332d3f7a77a0988488bbd3aaaa923ff0dc646a09d324f1f25de4962a557"
+source = "git+https://github.com/dspaccapeli/aster-task.git#v0.0.4"
+rev = "4a0128160ca050b4fe59bbc375547849ec9f7e3a"
+sha256 = "84996c64baacbe11252eedea6f3cb634dd345971c9e12ab8d6799a4a453b27f3"

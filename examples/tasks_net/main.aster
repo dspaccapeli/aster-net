@@ -31,7 +31,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
         for i in 0..3 {
             match listener.accept() {
                 Result.Ok(conn) => {
-                    handlers.push(task.spawn([sink conn] || serve_one(conn)))
+                    handlers.push(task.spawn([sink conn] || serve_one(sink conn)))
                 }
                 Result.Err(e) => { return 1 }
             }
@@ -112,7 +112,7 @@ fn run_demo(sink listener: net.Listener) -> i32 {
 
 fn main() -> i32 {
     match net.listen("127.0.0.1", 0) {
-        Result.Ok(l) => { return run_demo(l) }
+        Result.Ok(l) => { return run_demo(sink l) }
         Result.Err(e) => {
             io.eprintln(e)
             return 1
